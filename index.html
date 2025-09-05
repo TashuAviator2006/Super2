@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signal List Maker – Emoji + Fixed/Gap Mode</title>
+  <style>
+    :root{--bg:#0b0e14; --card:#111827; --ink:#e5e7eb; --muted:#a5b4fc; --line:#1f2937; --pill:#0f172a; --accent:#7c3aed}
+    *{box-sizing:border-box}
+    html,body{height:100%} body{margin:0;font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial;color:var(--ink);background:var(--bg)}
+    .wrap{max-width:900px;margin:24px auto;padding:0 16px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+    h1{margin:0;font-size:20px;color:#c4b5fd}
+    .clock{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--pill);font-variant-numeric:tabular-nums;color:#cbd5e1}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+    label{display:block;font-size:12px;color:#9ca3af;margin:4px 0}
+    input,select,button,textarea{font:inherit}
+    .row{display:grid;grid-template-columns:repeat(12,1fr);gap:10px}
+    .ctrl{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:#0f172a;color:#e5e7eb}
+    textarea.ctrl{height:110px;resize:vertical}
+    .btn{padding:9px 12px;border:none;border-radius:10px;cursor:pointer;font-weight:700}
+    .btn-primary{background:linear-gradient(90deg,#7c3aed,#06b6d4);color:#fff}
+    .btn-ghost{background:transparent;border:1px solid var(--line);color:#cbd5e1}
+    .hint{font-size:12px;color:#9ca3af;margin-top:6px}
+    .sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+    .sig{padding:10px 0;border-bottom:1px dashed #374151}
+    .sig:last-child{border-bottom:0}
+    .sig h3{margin:0 0 6px 0;letter-spacing:.4px}
+    .sig ul{margin:0 0 0 18px;padding:0}
+    .sig li{margin:6px 0}
+    .badge{display:inline-flex;align-items:center;gap:8px;background:#0b1326;border:1px solid #213047;border-radius:999px;padding:6px 12px;margin:0 6px 8px 0;color:#cbd5e1}
+    .bad{color:#fecaca;border-color:#7f1d1d;background:#200b0b}
+    .good{color:#bbf7d0;border-color:#14532d;background:#0b1f14}
+    @media (max-width:560px){ .row{grid-template-columns:1fr 1fr} .row > *{grid-column:span 1 !important} }
+    /* Auth overlay */
+    .gate{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}
+    .gate .box{width:min(92vw,420px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+    .gate h2{margin:0 0 8px;color:#c4b5fd}
+    .gate .muted{color:#9ca3af;font-size:13px;margin-bottom:8px}
+  </style>
+</head>
+<body>
+  <!-- 🔐 PASSWORD GATE -->
+  <div id="gate" class="gate" style="display:none">
+    <div class="box">
+      <h2>🔐 Enter Password</h2>
+      <div class="muted">This app is protected. Attempts remaining: <b id="left">3</b></div>
+      <input id="pw" class="ctrl" type="password" placeholder="Password" />
+      <div class="row" style="margin-top:10px">
+        <button class="btn btn-primary" id="login" style="grid-column:span 6">Login</button>
+        <button class="btn btn-ghost" id="logout"  style="grid-column:span 6">Reset Session</button>
+      </div>
+      <div id="gateMsg" class="hint" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <header>
+      <h1>Signal List Maker (Emoji)</h1>
+      <div class="clock" id="clock">--:--</div>
+    </header>
+
+    <!-- pills -->
+    <div class="badge" id="leftPill">🔸 Remaining today: <b id="remain">–</b></div>
+    <div class="badge" id="coolPill" style="display:none"></div>
+    <div class="badge" id="trialPill" style="display:none"></div>
+
+    <!-- ====== MODE & INPUTS ====== -->
+    <section class="panel">
+      <div class="row">
+        <div style="grid-column:span 6">
+          <label>Recent rounds (newest last)</label>
+          <textarea id="history" class="ctrl" placeholder="14:43 10.32x
+1.31x
+1.22x
+3.18x
+1.09x
+1.07x"></textarea>
+          <div class="hint">Format per line: <code>HH:MM 20.30x</code> or just <code>20.30x</code>.</div>
+        </div>
+
+        <div style="grid-column:span 3">
+          <label>Start from (HH:MM)</label>
+          <input id="start" class="ctrl" type="time" step="60" />
+          <label style="margin-top:8px">Signals to make</label>
+          <input id="count" class="ctrl" type="number" min="1" max="12" value="3" />
+        </div>
+
+        <div style="grid-column:span 3">
+          <label>Mode</label>
+          <select id="mode" class="ctrl">
+            <option value="fixed">🟣 Fixed/Gap Mode (pair align)</option>
+            <option value="mid">Mid Odds 11x–15x (random spacing)</option>
+            <option value="high">High Odds 20x–35x (random spacing)</option>
+          </select>
+          <label style="margin-top:8px">Include single-odd guess?</label>
+          <select id="guess" class="ctrl">
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Fixed/Gap inputs -->
+      <div id="fgBox" class="row" style="margin-top:10px">
+        <div style="grid-column:span 3">
+          <label>Last HIGH ODD</label>
+          <input id="fgOdd" class="ctrl" value="36.90" />
+        </div>
+        <div style="grid-column:span 3">
+          <label>Last Time (HH:MM)</label>
+          <input id="fgTime" class="ctrl" value="13:52" />
+        </div>
+        <div style="grid-column:span 6">
+          <label>Fixed Pair Minutes (main/backup)</label>
+          <input id="fgPairs" class="ctrl" value="3/6,10/13,15/18,21/24,29/32,38/42,45/48,57/0" />
+          <div class="hint">Example: <b>3/6, 10/13, 15/18, 21/24, 29/32, 38/42, 45/48, 57/0</b></div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="gen">Generate</button>
+        <button class="btn btn-ghost" id="clear">Clear</button>
+        <button class="btn btn-ghost" id="copy">Copy for WhatsApp</button>
+      </div>
+      <div class="hint">Fixed/Gap Mode: window = band gap; pick fixed pair minutes inside window; show 5x (safe) + stretch + optional single-odd guess.</div>
+    </section>
+
+    <!-- ====== RESULTS ====== -->
+    <section class="sheet">
+      <div id="lastHighBar" style="display:none;margin-bottom:6px"></div>
+      <div id="sheet"></div>
+    </section>
+
+    <p class="hint">Note: Crash/RNG games have no guaranteed outcomes. This is just a formatter/helper.</p>
+  </div>
+
+  <script>
+    /* =================== CONFIGS =================== */
+    const CONFIG = {
+      PASSWORD: 'ghost123',
+      MAX_PER_DAY: 200,
+      MIN_SECONDS_BETWEEN: 200,
+      ALLOW_DAYS: 7
+    };
+
+    // Gap table (minutes) — from your rules
+    const GAP_TABLE = {
+      "10-20":[8,15],
+      "20-30":[15,20],
+      "30-50":[18,25],
+      "50-70":[30,40],
+      "70-100":[45,60]
+    };
+    const STRETCH = { "10-20":[15,20], "20-30":[20,30], "30-50":[15,30], "50-70":[15,30], "70-100":[10,20] };
+
+    /* =================== HELPERS =================== */
+    const $ = s => document.querySelector(s);
+    const pad = n => String(n).padStart(2,'0');
+    const rand = (a,b) => Math.floor(Math.random()*(b-a+1))+a;
+    function nowHM(){ const d=new Date(); return {h:d.getHours(), m:d.getMinutes()}; }
+    function setClock(){ const {h,m}=nowHM(); $('#clock').textContent = `${pad(h)}:${pad(m)}`; }
+    setInterval(setClock, 1000); setClock();
+
+    function yyyy_mm_dd(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+    function parseHistory(text){
+      return text.split(/\n+/).map(t=>t.trim()).filter(Boolean).map(L=>{
+        const m=L.match(/^(?:(\d{1,2}):(\d{2})\s+)?([0-9]+(?:\.[0-9]+)?)x$/i);
+        if(!m) return null;
+        const time = (m[1] && m[2]) ? `${pad(m[1])}:${m[2]}` : null;
+        return {t: time, x: +m[3]};
+      }).filter(Boolean);
+    }
+    function findLastHigh(rows, thr=20){
+      for(let i=rows.length-1;i>=0;i--){
+        if(rows[i].x >= thr) return {val: rows[i].x, t: rows[i].t, idx:i, ago: rows.length-1-i};
+      }
+      return null;
+    }
+    const KEY = 'sig_list_emoji_v3';
+    const load = ()=> JSON.parse(localStorage.getItem(KEY)||'[]');
+    const save = a => localStorage.setItem(KEY, JSON.stringify(a));
+
+    /* ===== Trial / Limit / Gate (unchanged from your app) ===== */
+    const TRIAL_KEY = 'first_use_date_v1';
+    function getFirstUseDate() { let d = localStorage.getItem(TRIAL_KEY); if(!d){ d=new Date().toISOString().slice(0,10); localStorage.setItem(TRIAL_KEY,d);} return d; }
+    function trialInfo(){ const s=new Date(getFirstUseDate()); const n=new Date(); const used=Math.floor((n-s)/(1000*60*60*24)); const left=Math.max(0, CONFIG.ALLOW_DAYS-used); return {used,left}; }
+    function enforceTrial(){ const {left}=trialInfo(); const pill=$('#trialPill'); if(left>0){ pill.style.display='inline-flex'; pill.className='badge '+(left<=2?'bad':'good'); pill.textContent=`🗓 Trial: ${left} day${left===1?'':'s'} left`; return true; } else { document.body.innerHTML=`<div style="max-width:760px;margin:18vh auto;padding:16px;color:#e5e7eb"><h2 style="color:#fca5a5;margin:0 0 8px">⛔ Trial expired</h2><p>Your ${CONFIG.ALLOW_DAYS}-day access has ended.</p></div>`; return false; } }
+    function getUsage(){ const k='usage_'+yyyy_mm_dd(); const v=+localStorage.getItem(k)||0; return {key:k, used:v}; }
+    function incUsage(n){ const u=getUsage(); localStorage.setItem(u.key, String(u.used+n)); refreshRemain(); }
+    let lastActionAt=0;
+    function canRunNow(){ const secs=Math.floor((Date.now()-lastActionAt)/1000); const need=CONFIG.MIN_SECONDS_BETWEEN-secs; if(need>0){ $('#coolPill').style.display='inline-flex'; $('#coolPill').className='badge bad'; $('#coolPill').textContent=`⏱ Wait ${need}s`; return false; } $('#coolPill').style.display='none'; return true; }
+    const GATE_KEY='sess_ok_v1', ATTEMPT_KEY='sess_attempts_v1', COOLDOWN_KEY='sess_lock_until_v1';
+    function showGate(){ $('#gate').style.display='flex'; $('#pw').value=''; $('#pw').focus(); updateGateUI(); }
+    function hideGate(){ $('#gate').style.display='none'; }
+    function isUnlocked(){ return sessionStorage.getItem(GATE_KEY)==='1'; }
+    function updateGateUI(){ const left=3-(parseInt(sessionStorage.getItem(ATTEMPT_KEY)||'0',10)); $('#left').textContent=left; const until=+sessionStorage.getItem(COOLDOWN_KEY)||0; const msg=$('#gateMsg'); if(Date.now()<until){ const sec=Math.ceil((until-Date.now())/1000); msg.textContent=`Too many attempts. Try again in ${sec}s.`; } else msg.textContent=''; }
+    function tryLogin(){ const until=+sessionStorage.getItem(COOLDOWN_KEY)||0; if(Date.now()<until){updateGateUI(); return;} const ok=$('#pw').value===CONFIG.PASSWORD; if(ok){ sessionStorage.setItem(GATE_KEY,'1'); sessionStorage.removeItem(ATTEMPT_KEY); hideGate(); } else { let a=+(sessionStorage.getItem(ATTEMPT_KEY)||'0')+1; sessionStorage.setItem(ATTEMPT_KEY,String(a)); if(a>=3){ sessionStorage.setItem(COOLDOWN_KEY, String(Date.now()+60*1000)); } updateGateUI(); } }
+    function resetSession(){ sessionStorage.clear(); showGate(); }
+    function refreshRemain(){ const u=getUsage(); const left=Math.max(0, CONFIG.MAX_PER_DAY-u.used); $('#remain').textContent=`${left}/${CONFIG.MAX_PER_DAY}`; $('#leftPill').className='badge '+(left?'good':'bad'); }
+
+    /* =================== FIXED/GAP ENGINE =================== */
+    function classifyBand(odd){
+      if(odd<20) return "10-20";
+      if(odd<30) return "20-30";
+      if(odd<50) return "30-50";
+      if(odd<70) return "50-70";
+      return "70-100";
+    }
+    function pad2(n){return String(n).padStart(2,'0');}
+    function hmToMin(hm){ const [h,m]=hm.split(':').map(Number); return h*60+m; }
+    function minToHM(t){ const mod=((t%(24*60))+(24*60))%(24*60); const h=Math.floor(mod/60), m=mod%60; return `${pad2(h)}:${pad2(m)}`; }
+    function parsePairs(txt){
+      return txt.split(/[, \n]+/).map(s=>s.trim()).filter(Boolean).map(s=>{
+        const [a,b]=s.split('/').map(x=>Number(x.trim()));
+        return Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&a<60&&b>=0&&b<60?[a,b]:null;
+      }).filter(Boolean);
+    }
+    // return list of {tMain, tBackup, delta}
+    function findPairHits(lastHM, gapMin, gapMax, pairs){
+      const start=hmToMin(lastHM)+gapMin, end=hmToMin(lastHM)+gapMax;
+      const hits=[]; const seen=new Set();
+      for(let t=start;t<=end;t++){
+        const minute=t%60;
+        for(const [main,backup] of pairs){
+          if(minute===main || minute===backup){
+            let other = (minute===main ? backup : main);
+            let backT = t - (t%60) + other;
+            if(other<(t%60)) backT += 60;
+            if(!seen.has(t)){ hits.push({tMain:t, tBackup:backT, delta: t-hmToMin(lastHM)}); seen.add(t); }
+            break;
+          }
+        }
+      }
+      return hits;
+    }
+
+    /* =================== GENERATOR =================== */
+    function genRandomSignals(startH, startM, mode, count){
+      const out=[]; let h=startH, m=startM;
+      const gaps=[()=>rand(3,5),()=>rand(6,10),()=>rand(9,14),()=>rand(4,7),()=>rand(5,9)];
+      for(let i=0;i<count;i++){
+        const inc=gaps[i%gaps.length](); m+=inc; if(m>=60){h=(h+1)%24; m-=60;}
+        const odd=(mode==='mid')?(rand(110,150)/10):(rand(200,350)/10);
+        const baseConf=(mode==='mid')?84:74, slope=(mode==='mid')?2.2:1.6;
+        let conf=Math.round(Math.max(55, Math.min(90, baseConf - (odd-(mode==='mid'?11:20))*slope + (rand(-3,3)))));
+        const crash=Math.max(5, Math.min(40, 100-conf + rand(-1,2)));
+        out.push({ time:`${pad(h)}:${pad(m)}`, odd:odd.toFixed(1), conf, crash });
+      }
+      return out;
+    }
+
+    function genFixedGapSignals(lastOdd, lastHM, pairs, want, includeGuess){
+      const band = classifyBand(lastOdd);
+      const [gMin, gMax] = GAP_TABLE[band];
+      const hits = findPairHits(lastHM, gMin, gMax, pairs).slice(0, want);
+      const [sa,sb] = STRETCH[band] || [15,30];
+
+      return hits.map(h=>{
+        // single-odd guess by band
+        let guess = 0;
+        if(includeGuess){
+          if(band==="10-20") guess=15;
+          else if(band==="20-30") guess=20;
+          else if(band==="30-50") guess=18;
+          else if(band==="50-70") guess=20;
+          else guess=15;
+        }
+        return {
+          time: minToHM(h.tMain),
+          backup: minToHM(h.tBackup),
+          delta: h.delta,
+          odd: guess>0 ? `${guess.toFixed(0)}` : "5", // show single guess or safe 5
+          conf: 78,                 // simple constant for display
+          crash: 100-78,            // display only
+          band,
+          stretch: `${sa}x / ${sb}x`
+        };
+      });
+    }
+
+    /* =================== RENDER/CLIPBOARD =================== */
+    function render(){
+      const box=$('#sheet'); box.innerHTML='';
+      const data=load();
+      data.forEach((s,idx)=>{
+        const el=document.createElement('div');
+        el.className='sig';
+        el.innerHTML=`
+          <h3>SIGNAL ${idx+1}</h3>
+          <ul>
+            <li>⏰ <b>${s.time}${s.backup?` / ${s.backup}`:''}</b> ${s.delta!=null?`<span style="color:#9ca3af">(+${s.delta}m • ${s.band||'—'})</span>`:''}</li>
+            <li>🎲 <span class="muted">Target:</span> <b>${s.odd}x</b> ${s.stretch?`<span class="muted">• Stretch:</span> ${s.stretch}`:''}</li>
+            <li>💥 <span class="muted">Crash Prob (display):</span> ~${s.crash}%</li>
+            <li>🔒 <span class="muted">Confidence (display):</span> ~${s.conf}%</li>
+          </ul>`;
+        box.appendChild(el);
+      });
+    }
+    function copyForWhatsApp(){
+      const data=load(); if(!data.length){ alert('No signals to copy'); return; }
+      const txt=data.map((s,i)=>(
+        `SIGNAL ${i+1}\n⏰ ${s.time}${s.backup?` / ${s.backup}`:''}${s.delta!=null?` (+${s.delta}m • ${s.band||'—'})`:''}\n🎲 Target: ${s.odd}x${s.stretch?`  |  Stretch: ${s.stretch}`:''}\n💥 Crash Prob: ~${s.crash}%\n🔒 Confidence: ~${s.conf}%`
+      )).join("\n\n");
+      navigator.clipboard.writeText(txt).then(()=>alert('Copied to clipboard 👍'));
+    }
+
+    /* =================== WIRING =================== */
+    function refreshRemain(){ const u=getUsage(); const left=Math.max(0, CONFIG.MAX_PER_DAY-u.used); $('#remain').textContent=`${left}/${CONFIG.MAX_PER_DAY}`; $('#leftPill').className='badge '+(left?'good':'bad'); }
+
+    (function init(){
+      if(!enforceTrial()) return;
+
+      if(!isUnlocked()) showGate();
+      $('#login').onclick=tryLogin; $('#logout').onclick=resetSession; $('#pw').addEventListener('keydown',e=>{ if(e.key==='Enter') tryLogin(); });
+
+      const n=nowHM(); $('#start').value=`${pad(n.h)}:${pad(n.m)}`;
+      render(); refreshRemain();
+
+      // show/hide fixed-gap inputs by mode
+      function syncFG(){ $('#fgBox').style.display = ($('#mode').value==='fixed') ? 'grid' : 'none'; }
+      $('#mode').onchange = syncFG; syncFG();
+
+      $('#gen').onclick=()=>{
+        if(!isUnlocked()) return showGate();
+        if(!canRunNow()) return;
+        if(!enforceTrial()) return;
+
+        const u=getUsage(); const left=CONFIG.MAX_PER_DAY-u.used;
+        let want = Math.max(1, Math.min(12, +$('#count').value||3));
+        if(left<=0){ alert('Daily limit reached. Try again tomorrow.'); return; }
+        want = Math.min(left, want);
+
+        const arr = load();
+        const mode = $('#mode').value;
+
+        if(mode==='fixed'){
+          // ---- Fixed/Gap mode ----
+          const lastOdd = parseFloat($('#fgOdd').value);
+          const lastHM  = $('#fgTime').value.trim();
+          const pairs   = parsePairs($('#fgPairs').value);
+          if(!Number.isFinite(lastOdd) || !/^\d{1,2}:\d{2}$/.test(lastHM) || pairs.length===0){
+            alert('Enter valid Last High Odd, Last Time (HH:MM) and Pair list.');
+            return;
+          }
+          const includeGuess = ($('#guess').value==='yes');
+          const sigs = genFixedGapSignals(lastOdd, lastHM, pairs, want, includeGuess);
+          arr.push(...sigs);
+
+          // history bar – show last ≥20x from pasted history if any
+          const hist = parseHistory($('#history').value);
+          const bar  = $('#lastHighBar');
+          if(hist.length){
+            const H20 = findLastHigh(hist,20);
+            bar.style.display='block';
+            bar.innerHTML = H20
+              ? `<span class="badge">Last ≥20x: <b>${(H20.t||`${H20.ago} rounds ago`)}</b> • ${H20.val.toFixed(2)}x</span>`
+              : `<span class="badge">Last ≥20x: not found</span>`;
+          } else bar.style.display='none';
+
+        } else {
+          // ---- Original random spacing modes ----
+          const [hStr,mStr]=($('#start').value).split(':');
+          const news = genRandomSignals(+hStr, +mStr, mode, want);
+          arr.push(...news);
+          $('#lastHighBar').style.display='none';
+        }
+
+        // keep last 200
+        const LIMIT=200; if(arr.length>LIMIT) arr.splice(0, arr.length-LIMIT);
+        save(arr); render(); incUsage(want); lastActionAt=Date.now();
+      };
+
+      $('#clear').onclick = ()=>{ if(!isUnlocked()) return showGate(); localStorage.removeItem(KEY); render(); };
+      $('#copy').onclick  = ()=>{ if(!isUnlocked()) return showGate(); copyForWhatsApp(); };
+    })();
+
+    // ===== small utils for UI =====
+    function parsePairs(txt){
+      return txt.split(/[, \n]+/).map(s=>s.trim()).filter(Boolean).map(s=>{
+        const [a,b]=s.split('/').map(x=>Number(x.trim()));
+        return Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&a<60&&b>=0&&b<60?[a,b]:null;
+      }).filter(Boolean);
+    }
+  </script>
+</body>
+</html>
